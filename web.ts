@@ -35,7 +35,8 @@ export default defineFacet((host,self)=>{
   const me=useMe(),page=useHost();
   const person=me?.kind==='person'?me.person:undefined;
   const connected=useRegistry(PageConnection)==='connected';
-  const [tab]=useState(()=>crypto.randomUUID());
+  const [tab,rotateTab]=useState(()=>crypto.randomUUID());
+  useLayoutEffect(()=>{function shown(event:PageTransitionEvent){if(event.persisted)rotateTab(crypto.randomUUID())}window.addEventListener('pageshow',shown);return ()=>window.removeEventListener('pageshow',shown)},[]);
   const [capture]=useState(()=>new Capture());
   const params=person&&session&&conversation!==undefined&&connected?{session,conversation,tab}:undefined;
   const hold=useHeld(Receiver,params,['catalog','pending','permit']);
@@ -99,5 +100,5 @@ export default defineFacet((host,self)=>{
   },[active,pending,overlap,page,capture,data?.permit]);
   return null;
  }
- composerPart(self,{slot:'controls',part:debug.id('receiver'),component:Debug});
+ composerPart(self,{slot:'below',part:debug.id('receiver'),component:Debug});
 });

@@ -12,7 +12,7 @@ const ms=int({min:0,max:Number.MAX_SAFE_INTEGER});
 const duration=union([ms,nul()]);
 export const Report=obj({
  global:obj({mode:oneOf('off','timed','indefinite'),remainingMs:duration,excluded:arr(name,{max:32})}),
- plugins:arr(obj({name,mode:oneOf('off','timed','indefinite','unavailable'),remainingMs:duration}),{max:32}),
+ plugins:arr(obj({name,mode:oneOf('off','timed','indefinite','unavailable','excluded'),remainingMs:duration}),{max:32}),
  events:opt(arr(obj({seq:ms,ms:int({min:0,max:180000}),code}),{max:MAX_READ})),retained:opt(int({min:0,max:MAX_EVENTS}))
 });
 export type Report=Static<typeof Report>;

@@ -15,14 +15,15 @@ function checked(catalog:Catalog,action:Action,reply:Reply):boolean{
  const expected=action.minutes==='indefinite'?'indefinite':'timed';
  if(action.cmd==='on'||action.cmd==='off'){
  const checked=action.plugins?reply.plugins:[...reply.plugins,reply.global];
- if(checked.some(p=>p.mode!=='unavailable'&&p.mode!==(action.cmd==='on'?expected:'off')))return false;
+ if(checked.some(p=>p.mode!=='unavailable'&&p.mode!=='excluded'&&p.mode!==(action.cmd==='on'?expected:'off')))return false;
  if(action.cmd==='on'&&checked.some(p=>p.mode==='timed'&&p.remainingMs!>(typeof action.minutes==='number'?action.minutes:3)*60000))return false;
  }
  const names=action.plugins??catalog.map(x=>x.declaration.name);
  const set=new Set(reply.plugins.map(p=>p.name));
  if(set.size!==names.length||reply.plugins.length!==set.size||names.some(n=>!set.has(n)))return false;
  const codes=new Set(catalog.flatMap(x=>names.includes(x.declaration.name)?x.declaration.codes:[]));
- if(reply.plugins.some(p=>!known.has(p.name)&&p.mode!=='unavailable'))return false;
+ if(reply.plugins.some(p=>!known.has(p.name)&&p.mode!=='unavailable'&&p.mode!=='excluded'))return false;
+ if(reply.plugins.some(p=>p.mode==='excluded'&&(reply.global.mode==='off'||action.cmd==='on')))return false;
  if(action.cmd==='read'&&(!reply.events||reply.retained===undefined||reply.events.length!==Math.min(reply.retained,96)))return false;
  let prev=0,age=180000;
  for(const e of reply.events??[]){if(!codes.has(e.code)||e.seq<=prev||e.ms>age)return false;prev=e.seq;age=e.ms}

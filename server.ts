@@ -19,7 +19,7 @@ export function eligible(rows:Catalog,list:SourcesListing):Catalog{
  return rows.filter(({source,declaration:{name}})=>{
   const sources=list.sources.filter(r=>r.repository===source);
   const s=sources[0];
-  return sources.length===1&&s?.admitted&&s.pinned&&s.case==='current'&&s.state.kind==='ready'&&!s.pending&&!s.shadows.length&&s.running?.kind==='git'&&s.running.ref.kind==='commit'&&s.running.url===`https://github.com/anulman/pi-roam-${name}`&&s.source===`git:${s.running.url.slice(8)}`;
+  return sources.length===1&&s?.admitted&&s.pinned&&s.case==='current'&&s.state.kind==='ready'&&!s.pending&&!s.shadows.length&&s.running?.kind==='git'&&s.running.ref.kind==='commit'&&/^[a-f0-9]{40}$/.test(s.running.commit)&&s.running.url===`https://github.com/anulman/pi-roam-${name}`&&s.source===`git:${s.running.url.slice(8)}`;
  }).slice(0,32);
 }
 const destination=(session:string,conversation:string)=>JSON.stringify([session,conversation]);

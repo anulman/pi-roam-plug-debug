@@ -16,6 +16,7 @@ export class Capture {
  #events:Event[]=[];
  #global:number|undefined;
  #excluded=new Set<string>();
+ #verified=new Set<string>();
  #seq=0;
  #slots=new Map<string,Slot>();
  #feeds=new Map<string,Feed>();
@@ -32,6 +33,7 @@ export class Capture {
   feed=Object.freeze({...feed,codes:Object.freeze([...feed.codes])});
   this.#tick();
   this.#feeds.set(feed.name,feed);
+  if(this.#global!==undefined){if(this.#verified.size>=32&&!this.#verified.has(feed.name))this.clear();else this.#verified.add(feed.name)}
   if(feed.ready!==false&&this.#global!==undefined&&!this.#excluded.has(feed.name))this.#start(feed,this.#global);
   return ()=>{if(this.#feeds.get(feed.name)!==feed)return;this.#feeds.delete(feed.name);this.#stop(feed.name,true);this.#schedule()};
  }
@@ -57,7 +59,7 @@ export class Capture {
   if(wall<this.#last||mono<this.#mono){this.clear();return}
   this.#last=wall;
   this.#now=Math.max(this.#now,wall-this.#wall,mono-this.#mono);
-  if(this.#global!==undefined&&this.#now>=this.#global){this.#global=undefined;this.#excluded.clear()}
+  if(this.#global!==undefined&&this.#now>=this.#global){this.#global=undefined;this.#excluded.clear();this.#verified.clear()}
   for(const [name,slot] of this.#slots)if(this.#now>=slot.until)this.#stop(name,false);
   while(this.#events[0]&&this.#events[0].ms+TTL<=this.#now)this.#events.shift();
  }
@@ -78,7 +80,7 @@ export class Capture {
  }
  clear(){
   ++this.#generation;this.#timer?.();this.#timer=undefined;
-  this.#global=undefined;this.#excluded.clear();
+  this.#global=undefined;this.#excluded.clear();this.#verified.clear();
   for(const name of this.#slots.keys())this.#stop(name,false);
   this.#events=[];this.#seq=0;this.#now=0;this.#mono=this.#clock.mono();this.#wall=this.#last=this.#clock.wall();
  }
@@ -89,20 +91,21 @@ export class Capture {
   if(command.cmd==='off'&&!command.plugins)this.clear();
   const minutes=command.minutes??3;
   const until=minutes==='indefinite'?Infinity:this.#now+minutes*60_000;
-  if(command.cmd==='on'&&!command.plugins){this.#global=until;this.#excluded.clear()}
+  if(command.cmd==='on'&&!command.plugins){this.#global=until;this.#excluded.clear();this.#verified=new Set(this.#feeds.keys())}
   if(command.plugins&&this.#global!==undefined&&(command.cmd==='on'||command.cmd==='off')){
-   const excluded=new Set([...this.#excluded,...command.plugins]);
-   if(excluded.size>32)return {error:'invalid' as const};
+   const excluded=new Set([...this.#excluded,...command.plugins.filter(name=>command.cmd==='off'?this.#verified.has(name):this.#feeds.has(name))]);
+   if(excluded.size>32){this.clear();return {error:'unavailable' as const}};
    this.#excluded=excluded;
   }
   const mode=(until?:number)=>({mode:until===undefined?'off' as const:until===Infinity?'indefinite' as const:'timed' as const,remainingMs:until===undefined?0:until===Infinity?null:Math.ceil(until-this.#now)});
   const plugins=names.map(name=>{
    const feed=this.#feeds.get(name);
    if(command.cmd==='off')this.#stop(name,true);
+   if((!feed||feed.ready===false)&&this.#excluded.has(name)&&this.#verified.has(name))return {name,mode:'excluded' as const,remainingMs:null};
    if(!feed||feed.ready===false||(command.cmd==='on'&&!this.#start(feed,until)))return {name,mode:'unavailable' as const,remainingMs:null};
    return {name,...mode(this.#slots.get(name)?.until)};
   });
-  const global={...mode(this.#global),excluded:[...this.#excluded].sort()};
+  const global={...mode(this.#global),excluded:[...this.#excluded].filter(n=>this.#feeds.has(n)).sort()};
   this.#schedule();
   if(command.cmd!=='read')return {plugins,global};
   const events=this.#events.filter(e=>names.includes(e.code.split('.')[0]??''));
