@@ -1,1 +1,20 @@
-{"name": "pi-roam-debug", "version": "0.0.1", "description": "Opt-in rolling diagnostics for the active personal conversation.", "keywords": ["pi-roam-plugin"], "private": true, "license": "MIT", "type": "module", "peerDependencies": {"@earendil-works/pi-roam": "1.12.0"}, "devDependencies": {"@earendil-works/pi-roam": "1.12.0"}, "exports": {"./contract.ts": "./contract.ts"}}
+{
+	"name": "pi-roam-debug",
+	"version": "0.0.1",
+	"description": "Opt-in rolling diagnostics for the active personal conversation.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"private": true,
+	"license": "MIT",
+	"type": "module",
+	"peerDependencies": {
+		"@earendil-works/pi-roam": "1.12.0"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-roam": "1.12.0"
+	},
+	"exports": {
+		"./contract.ts": "./contract.ts"
+	}
+}
