@@ -1,6 +1,7 @@
 {
-	"name": "pi-roam-debug",
+	"name": "pi-roam-plugdebug",
 	"version": "0.0.1",
+	"repository": "github:anulman/pi-roam-plugdebug",
 	"description": "Opt-in rolling diagnostics for the active personal conversation.",
 	"keywords": [
 		"pi-roam-plugin"
