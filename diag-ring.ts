@@ -92,8 +92,8 @@ export class Capture {
   const minutes=command.minutes??3;
   const until=minutes==='indefinite'?Infinity:this.#now+minutes*60_000;
   if(command.cmd==='on'&&!command.plugins){this.#global=until;this.#excluded.clear();this.#verified=new Set(this.#feeds.keys())}
-  if(command.plugins&&this.#global!==undefined&&(command.cmd==='on'||command.cmd==='off')){
-   const excluded=new Set([...this.#excluded,...command.plugins.filter(name=>command.cmd==='off'?this.#verified.has(name):this.#feeds.has(name))]);
+  if(command.plugins&&this.#global!==undefined&&command.cmd==='off'){
+   const excluded=new Set([...this.#excluded,...command.plugins.filter(name=>this.#verified.has(name))]);
    if(excluded.size>32){this.clear();return {error:'unavailable' as const}};
    this.#excluded=excluded;
   }
@@ -101,8 +101,9 @@ export class Capture {
   const plugins=names.map(name=>{
    const feed=this.#feeds.get(name);
    if(command.cmd==='off')this.#stop(name,true);
-   if((!feed||feed.ready===false)&&this.#excluded.has(name)&&this.#verified.has(name))return {name,mode:'excluded' as const,remainingMs:null};
+   if(command.cmd!=='on'&&(!feed||feed.ready===false)&&this.#excluded.has(name)&&this.#verified.has(name))return {name,mode:'excluded' as const,remainingMs:null};
    if(!feed||feed.ready===false||(command.cmd==='on'&&!this.#start(feed,until)))return {name,mode:'unavailable' as const,remainingMs:null};
+   if(command.plugins&&this.#global!==undefined&&command.cmd==='on')this.#excluded.add(name);
    return {name,...mode(this.#slots.get(name)?.until)};
   });
   const global={...mode(this.#global),excluded:[...this.#excluded].filter(n=>this.#feeds.has(n)).sort()};

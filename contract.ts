@@ -27,5 +27,5 @@ export const Receiver=debug.remote('receiver',{
  version:1,params:{session:SessionId,conversation:ConversationKey,tab:id},hostAddress:()=>Server(),admission:obj({}),
  state:{catalog:Catalog,pending:str({max:36}),permit:str({max:36})},methods:{
   open:method(obj({}),bool()),take:method(obj({id}),union([Action,nul()])),ack:method(obj({id,reply:Reply}),bool()),close:method(obj({}),bool())
- }});
+ }},{linger:false});
 export const Sender=debug.remote('sender',{version:1,params:{conversation:ConversationKey},hostAddress:()=>Server(),admission:obj({session:SessionId}),state:{},methods:{send:method(obj({author:PersonId,action:Action}),Reply)}});
