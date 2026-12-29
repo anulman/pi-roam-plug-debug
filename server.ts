@@ -38,10 +38,10 @@ export default defineFacet(host=>{
   const pending=self.writable(''),permit=self.writable('');
   let binding:ReturnType<typeof pages.connect>|undefined;
   function close(){binding?.close();binding=undefined;return true}
-  self.open(async()=>{},()=>{close()});
+  let disposed=false;self.open(async()=>{},()=>{disposed=true;close()});
   self.on(people,()=>{if(!allowed())close()});self.on(access,()=>{if(!allowed())close()});
   return {catalog,pending:self.derive([pending],([x])=>x),permit:self.derive([permit],([x])=>x),
-   open:async()=>{if(!allowed())return false;binding??=pages.connect(destination(session,conversation),{person,allowed,catalog:()=>catalog.value,notify:id=>pending.set(id),permit:id=>permit.set(id)});return true},
+   open:async()=>{if(!allowed())return false;binding??=pages.connect(destination(session,conversation),{person,allowed,catalog:()=>catalog.value,notify:id=>{if(!disposed)pending.set(id)},permit:id=>{if(!disposed)permit.set(id)}});return true},
    close:async()=>close(),take:async({id})=>binding?.take(id)??null,ack:async({id,reply})=>binding?.ack(id,reply)??false};
  },{admit:({session},who,self)=>{
    if(who.kind!=='person')return constant(deny('Person required'));

@@ -1,7 +1,8 @@
-import {arr,bool,int,lit,method,nul,obj,oneOf,opt,PersonId,plugin,Server,SessionId,type Static,str,union} from '@earendil-works/pi-roam/v1';
+import {arr,bool,int,lit,method,nul,obj,oneOf,opt,PersonId,Server,SessionId,type Static,str,union} from '@earendil-works/pi-roam/v1';
 import {ConversationKey} from '@earendil-works/pi-roam/v1/harness';
 import {MAX_MINUTES,MAX_READ,MAX_EVENTS} from './diag-ring.ts';
-export const debug=plugin('anulman.debug');
+export {debugPlugin as debug} from './plugin.ts';
+import {debugPlugin as debug} from './plugin.ts';
 const name=str({pattern:'^[a-z][a-z0-9-]{0,30}$',max:31});
 const code=str({pattern:'^[a-z][a-z0-9-]*(?:[.][a-zA-Z][a-zA-Z0-9-]*)+$',max:72});
 const names=arr(name,{min:1,max:32});
