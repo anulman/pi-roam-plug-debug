@@ -1,0 +1,111 @@
+export const TTL=180_000;
+export const MAX_EVENTS=512;
+export const MAX_READ=96;
+export const MAX_MINUTES=Math.floor(Number.MAX_SAFE_INTEGER/120_000);
+export type Duration=number|'indefinite';
+export type Command={cmd:'on'|'status'|'list'|'off'|'read';plugins?:readonly string[];minutes?:Duration};
+export type Clock={wall():number;mono():number;later(fn:()=>void,ms:number):()=>void};
+const system:Clock={wall:Date.now,mono:()=>performance.now(),later(fn,ms){const timer=setTimeout(fn,ms);return ()=>clearTimeout(timer)}};
+export type Feed={ready?:boolean;name:string;codes:readonly string[];bind:(sink:(code:string)=>void,signal:AbortSignal)=>boolean};
+export type Event={seq:number;ms:number;code:string};
+type Slot={feed:Feed;until:number;live:AbortController};
+export function valid({cmd,plugins,minutes}:Command){
+ return ['on','off','status','read','list'].includes(cmd)&&(!plugins||(plugins.length>0&&plugins.length<=32&&new Set(plugins).size===plugins.length))&&(minutes===undefined||(cmd==='on'&&(minutes==='indefinite'||(Number.isSafeInteger(minutes)&&minutes>0&&minutes<=MAX_MINUTES))));
+}
+export class Capture {
+ #events:Event[]=[];
+ #global:number|undefined;
+ #excluded=new Set<string>();
+ #seq=0;
+ #slots=new Map<string,Slot>();
+ #feeds=new Map<string,Feed>();
+ #clock:Clock;
+ #now=0;
+ #mono:number;
+ #wall:number;
+ #last:number;
+ #timer?:()=>void;
+ #generation=0;
+ constructor(clock:Clock=system){this.#clock=clock;this.#mono=clock.mono();this.#wall=this.#last=clock.wall()}
+ register(feed:Feed){
+  if(this.#feeds.has(feed.name)||this.#feeds.size>=32)return;
+  feed=Object.freeze({...feed,codes:Object.freeze([...feed.codes])});
+  this.#tick();
+  this.#feeds.set(feed.name,feed);
+  if(feed.ready!==false&&this.#global!==undefined&&!this.#excluded.has(feed.name))this.#start(feed,this.#global);
+  return ()=>{if(this.#feeds.get(feed.name)!==feed)return;this.#feeds.delete(feed.name);this.#stop(feed.name,true);this.#schedule()};
+ }
+ #start(feed:Feed,until:number){
+   const name=feed.name;
+   const prior=this.#slots.get(name);
+   if(prior){prior.until=until;return true;}
+   const slot={feed,until,live:new AbortController()};
+   this.#slots.set(name,slot);
+   let accepted=false;
+   try{accepted=feed.bind(code=>{if(accepted)this.#record(slot,code)},slot.live.signal)===true&&this.#slots.get(name)===slot}catch{}
+   if(!accepted&&this.#slots.get(name)===slot)this.#stop(name,false);
+   return accepted;
+ }
+ #stop(name:string,erase:boolean){
+  const slot=this.#slots.get(name);
+  this.#slots.delete(name);
+  slot?.live.abort();
+  if(erase)this.#events=this.#events.filter(e=>!e.code.startsWith(name+'.'));
+ }
+ #tick(){
+  const wall=this.#clock.wall(),mono=this.#clock.mono();
+  if(wall<this.#last||mono<this.#mono){this.clear();return}
+  this.#last=wall;
+  this.#now=Math.max(this.#now,wall-this.#wall,mono-this.#mono);
+  if(this.#global!==undefined&&this.#now>=this.#global){this.#global=undefined;this.#excluded.clear()}
+  for(const [name,slot] of this.#slots)if(this.#now>=slot.until)this.#stop(name,false);
+  while(this.#events[0]&&this.#events[0].ms+TTL<=this.#now)this.#events.shift();
+ }
+ #schedule(){
+  const generation=++this.#generation;
+  this.#timer?.();this.#timer=undefined;
+  const first=this.#events[0];
+  const due=Math.min(this.#global??Infinity,...Array.from(this.#slots.values(),s=>s.until),first?first.ms+TTL:Infinity);
+  if(!Number.isFinite(due))return;
+  this.#timer=this.#clock.later(()=>{if(generation!==this.#generation)return;this.#tick();this.#schedule()},Math.min(TTL,Math.max(1,Math.ceil(due-this.#now))));
+ }
+ #record(slot:Slot,code:string){
+  this.#tick();
+  if(this.#slots.get(slot.feed.name)!==slot||!slot.feed.codes.includes(code)||!code.startsWith(slot.feed.name+'.'))return;
+  this.#events.push({seq:++this.#seq,ms:Math.floor(this.#now),code});
+  if(this.#events.length>MAX_EVENTS)this.#events.shift();
+  if(this.#events.length===1)this.#schedule();
+ }
+ clear(){
+  ++this.#generation;this.#timer?.();this.#timer=undefined;
+  this.#global=undefined;this.#excluded.clear();
+  for(const name of this.#slots.keys())this.#stop(name,false);
+  this.#events=[];this.#seq=0;this.#now=0;this.#mono=this.#clock.mono();this.#wall=this.#last=this.#clock.wall();
+ }
+ command(command:Command){
+  if(!valid(command))return {error:'invalid' as const};
+  this.#tick();
+  const names=command.plugins??[...this.#feeds.keys()].sort();
+  if(command.cmd==='off'&&!command.plugins)this.clear();
+  const minutes=command.minutes??3;
+  const until=minutes==='indefinite'?Infinity:this.#now+minutes*60_000;
+  if(command.cmd==='on'&&!command.plugins){this.#global=until;this.#excluded.clear()}
+  if(command.plugins&&this.#global!==undefined&&(command.cmd==='on'||command.cmd==='off')){
+   const excluded=new Set([...this.#excluded,...command.plugins]);
+   if(excluded.size>32)return {error:'invalid' as const};
+   this.#excluded=excluded;
+  }
+  const mode=(until?:number)=>({mode:until===undefined?'off' as const:until===Infinity?'indefinite' as const:'timed' as const,remainingMs:until===undefined?0:until===Infinity?null:Math.ceil(until-this.#now)});
+  const plugins=names.map(name=>{
+   const feed=this.#feeds.get(name);
+   if(command.cmd==='off')this.#stop(name,true);
+   if(!feed||feed.ready===false||(command.cmd==='on'&&!this.#start(feed,until)))return {name,mode:'unavailable' as const,remainingMs:null};
+   return {name,...mode(this.#slots.get(name)?.until)};
+  });
+  const global={...mode(this.#global),excluded:[...this.#excluded].sort()};
+  this.#schedule();
+  if(command.cmd!=='read')return {plugins,global};
+  const events=this.#events.filter(e=>names.includes(e.code.split('.')[0]??''));
+  return {plugins,global,events:events.slice(-MAX_READ).map(e=>({...e,ms:Math.floor(this.#now)-e.ms})),retained:events.length};
+ }
+}

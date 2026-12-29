@@ -1,0 +1,26 @@
+import {contribute,defineFacet} from '@earendil-works/pi-roam/v1';
+import {conversationKey,inputAuthor} from '@earendil-works/pi-roam/v1/harness';
+import {chord,defineExtension} from '@earendil-works/pi-roam/v1/worker';
+import {defineTool,HarnessPlugins} from '@earendil-works/pi-roam/v1/worker/harness';
+import {Action,debug,Sender} from './contract.ts';
+import {valid} from './diag-ring.ts';
+export default defineFacet(host=>contribute(host,debug.id('tools'),self=>{
+ const tool=defineTool({name:'debug_mode',parameters:Action,direct:true,scope:'main',callers:['model'],replay:'unsafe',executionMode:'sequential',
+ description:'Only on the current person’s explicit typed or spoken request. Turn debug mode on, off, status, list or read. Omit plugins for global mode (also future registered sources), or specify one or more names from list. On defaults to 3 minutes; positive integer minutes or "indefinite" until off or disconnection. Off immediately erases selected local buffers. Read only when explicitly asked to inspect; returns recent safe event codes to this conversation, where tool results can persist. Events use age in milliseconds, ordered by sequence. Never retry automatically.',
+ execute:async(action,api,context)=>{
+ const result=(value:unknown)=>({output:[{type:'text' as const,text:JSON.stringify(value)}]});
+ if(!valid(action))return result({error:'invalid'});
+ try{
+ const conversationId=api.conversationId;
+ const author=await api.commit(async tx=>{
+ for(const row of (await tx.scanEntries({conversationId},32)).items){const sender=inputAuthor(row);if(sender)return sender.kind==='person'?sender.person:undefined}
+ return undefined;
+ },context);
+ if(!author)return result({error:'forbidden'});
+ const conversation=conversationKey(conversationId);
+ const reply=await chord(async ctx=>(await ctx.get(Sender,{conversation})).send({author,action},ctx),context);
+ return result(reply);
+ }catch{return result({error:'unconfirmed'})}
+ }});
+ self.contribute(HarnessPlugins,[defineExtension({name:debug.id('commands'),tools:[tool]})]);
+}));

@@ -1,0 +1,1 @@
+{"name":"anulman.debug","title":"Pi Roam Debug","description":"Opt-in rolling diagnostics for the active personal conversation.","version":"0.0.1","requires":["pi.harness","pi.sessions","pi.transcript"]}
