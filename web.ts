@@ -3,7 +3,7 @@ import { PageConnection, useAction, useHeld, useHost, useMe, useRegistry } from 
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { createElement, useLayoutEffect, useRef, useState } from "react";
 import { type Catalog, debug, Receiver } from "./contract.ts";
-import { Capture } from "./diag-ring.ts";
+import { Capture, REQUEST_TIMEOUT_MS } from "./diag-ring.ts";
 
 type Scope = { session: string; conversation: string };
 type Bind = (sink: (code: string) => void, signal: AbortSignal, scope: Scope) => boolean;
@@ -207,7 +207,7 @@ export default defineFacet((host, self) => {
 					last.current !== pending ||
 					taken.kind !== "done" ||
 					!taken.value ||
-					performance.now() - start >= 4000 ||
+					performance.now() - start >= REQUEST_TIMEOUT_MS ||
 					page.usableRegistry(PageConnection)?.value !== "connected"
 				)
 					return;

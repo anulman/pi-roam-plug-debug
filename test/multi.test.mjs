@@ -197,3 +197,21 @@ test("global off supersedes a pending source stop, even with concurrent requests
 	assert.equal(a.capture.command({ cmd: "read" }).retained, 0);
 	assert.equal(b.state.deliveries, 1);
 });
+
+test("a longer recording never extends event retention or the reply size", async () => {
+	const { send, connect, advance } = fixture();
+	const page = connect("audio.tick");
+	assert.equal((await send({ cmd: "on" })).global.remainingMs, 180_000);
+	await send({ cmd: "on", minutes: 10 });
+	for (let i = 0; i < 513; i++) page.emit();
+	advance(179_999);
+	const full = await send({ cmd: "read" });
+	assert.equal(full.retained, 512);
+	assert.equal(full.events.length, 96);
+	assert.equal(full.events[0].seq, 418);
+	assert.equal(full.events.at(-1).ms, 179_999);
+	advance(1);
+	const empty = await send({ cmd: "read" });
+	assert.equal(empty.retained, 0);
+	assert.equal(empty.global.remainingMs, 420_000);
+});

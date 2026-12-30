@@ -1,3 +1,6 @@
+export const DEFAULT_MINUTES = 3;
+export const MAX_FEEDS = 32;
+export const REQUEST_TIMEOUT_MS = 4_000;
 export const TTL = 180_000;
 export const MAX_EVENTS = 512;
 export const MAX_READ = 96;
@@ -29,7 +32,7 @@ type Slot = { feed: Feed; until: number; live: AbortController };
 export function valid({ cmd, plugins, minutes }: Command) {
 	return (
 		["on", "off", "status", "read", "list"].includes(cmd) &&
-		(!plugins || (plugins.length > 0 && plugins.length <= 32 && new Set(plugins).size === plugins.length)) &&
+		(!plugins || (plugins.length > 0 && plugins.length <= MAX_FEEDS && new Set(plugins).size === plugins.length)) &&
 		(minutes === undefined ||
 			(cmd === "on" &&
 				(minutes === "indefinite" || (Number.isSafeInteger(minutes) && minutes > 0 && minutes <= MAX_MINUTES))))
@@ -58,12 +61,12 @@ export class Capture {
 		this.#wall = this.#last = clock.wall();
 	}
 	register(feed: Feed) {
-		if (this.#feeds.has(feed.name) || this.#feeds.size >= 32) return;
+		if (this.#feeds.has(feed.name) || this.#feeds.size >= MAX_FEEDS) return;
 		feed = Object.freeze({ ...feed, codes: Object.freeze([...feed.codes]) });
 		this.#tick();
 		this.#feeds.set(feed.name, feed);
 		if (this.#global !== undefined) {
-			if (this.#verified.size >= 32 && !this.#verified.has(feed.name)) this.clear();
+			if (this.#verified.size >= MAX_FEEDS && !this.#verified.has(feed.name)) this.clear();
 			else this.#verified.add(feed.name);
 		}
 		if (feed.ready !== false && this.#global !== undefined && !this.#excluded.has(feed.name))
@@ -198,7 +201,7 @@ export class Capture {
 				this.#excluded = excluded;
 				this.#verified = verified;
 				for (const feed of this.#feeds.values()) {
-					if (verified.size >= 32 && !verified.has(feed.name)) {
+					if (verified.size >= MAX_FEEDS && !verified.has(feed.name)) {
 						this.clear();
 						return false;
 					}
@@ -245,7 +248,7 @@ export class Capture {
 		if (this.#sealed && (command.cmd === "off" || command.cmd === "on")) this.clear();
 		const names = command.plugins ?? [...this.#feeds.keys()].sort();
 		if (command.cmd === "off" && !command.plugins) this.clear();
-		const minutes = command.minutes ?? 3;
+		const minutes = command.minutes ?? DEFAULT_MINUTES;
 		const until = minutes === "indefinite" ? Infinity : this.#now + minutes * 60_000;
 		if (command.cmd === "on" && !command.plugins) {
 			this.#global = until;
@@ -254,7 +257,7 @@ export class Capture {
 		}
 		if (command.plugins && this.#global !== undefined && command.cmd === "off") {
 			const excluded = new Set([...this.#excluded, ...command.plugins.filter((name) => this.#verified.has(name))]);
-			if (excluded.size > 32) {
+			if (excluded.size > MAX_FEEDS) {
 				this.clear();
 				return { error: "unavailable" as const };
 			}

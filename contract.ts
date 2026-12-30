@@ -16,15 +16,14 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { MAX_EVENTS, MAX_MINUTES, MAX_READ } from "./diag-ring.ts";
-
-export { debugPlugin as debug } from "./plugin.ts";
-
+import { MAX_EVENTS, MAX_FEEDS, MAX_MINUTES, MAX_READ, TTL } from "./diag-ring.ts";
 import { debugPlugin as debug } from "./plugin.ts";
+
+export { debug };
 
 const name = str({ pattern: "^[a-z][a-z0-9-]{0,30}$", max: 31 });
 const code = str({ pattern: "^[a-z][a-z0-9-]*(?:[.][a-zA-Z][a-zA-Z0-9-]*)+$", max: 72 });
-const names = arr(name, { min: 1, max: 32 });
+const names = arr(name, { min: 1, max: MAX_FEEDS });
 const command = {
 	cmd: oneOf("on", "status", "read", "list", "off"),
 	plugins: opt(names),
@@ -36,16 +35,20 @@ const id = str({ max: 36, pattern: "^[a-f0-9-]{36}$" });
 const ms = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
 const duration = union([ms, nul()]);
 const report = {
-	global: obj({ mode: oneOf("off", "timed", "indefinite"), remainingMs: duration, excluded: arr(name, { max: 32 }) }),
+	global: obj({
+		mode: oneOf("off", "timed", "indefinite"),
+		remainingMs: duration,
+		excluded: arr(name, { max: MAX_FEEDS }),
+	}),
 	plugins: arr(
 		obj({ name, mode: oneOf("off", "timed", "indefinite", "unavailable", "excluded"), remainingMs: duration }),
-		{ max: 32 },
+		{ max: MAX_FEEDS },
 	),
 	events: opt(
 		arr(
 			obj({
 				seq: ms,
-				ms: int({ min: 0, max: 180000 }),
+				ms: int({ min: 0, max: TTL }),
 				gaps: opt(int({ min: 1, max: Number.MAX_SAFE_INTEGER })),
 				code,
 			}),
@@ -80,7 +83,7 @@ const Dispatch = union([
 export type Dispatch = Static<typeof Dispatch>;
 export const Declaration = obj({ name, codes: arr(code, { min: 1, max: 256 }), scoped: bool() });
 export type Declaration = Static<typeof Declaration>;
-export const Catalog = arr(obj({ source: str({ max: 128 }), declaration: Declaration }), { max: 32 });
+export const Catalog = arr(obj({ source: str({ max: 128 }), declaration: Declaration }), { max: MAX_FEEDS });
 export type Catalog = Static<typeof Catalog>;
 export const Descriptions = debug.registry<Declaration, Catalog>("catalog", { version: 1 });
 export const Receiver = debug.remote(

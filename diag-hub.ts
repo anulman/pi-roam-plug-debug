@@ -1,5 +1,5 @@
 import type { Action, Catalog, Dispatch, Reply, Request } from "./contract.ts";
-import { valid } from "./diag-ring.ts";
+import { DEFAULT_MINUTES, MAX_READ, REQUEST_TIMEOUT_MS, TTL, valid } from "./diag-ring.ts";
 
 type Work = { id: string; action: Action; taken: boolean; deadline: number; finish: (r: Reply) => void };
 type Peer = {
@@ -40,7 +40,8 @@ function checked(catalog: Catalog, action: Action, reply: Reply): boolean {
 			action.cmd === "on" &&
 			checked.some(
 				(p) =>
-					p.mode === "timed" && p.remainingMs! > (typeof action.minutes === "number" ? action.minutes : 3) * 60000,
+					p.mode === "timed" &&
+					p.remainingMs! > (typeof action.minutes === "number" ? action.minutes : DEFAULT_MINUTES) * 60_000,
 			)
 		)
 			return false;
@@ -54,11 +55,11 @@ function checked(catalog: Catalog, action: Action, reply: Reply): boolean {
 		return false;
 	if (
 		action.cmd === "read" &&
-		(!reply.events || reply.retained === undefined || reply.events.length !== Math.min(reply.retained, 96))
+		(!reply.events || reply.retained === undefined || reply.events.length !== Math.min(reply.retained, MAX_READ))
 	)
 		return false;
 	let prev = 0,
-		age = 180000,
+		age = TTL,
 		gaps = Infinity;
 	for (const e of reply.events ?? []) {
 		if (!codes.has(e.code) || e.seq <= prev || e.ms > age || (e.gaps ?? 0) > gaps) return false;
@@ -79,7 +80,7 @@ function deliver(p: Page, action: Action, signal?: AbortSignal): Promise<Reply> 
 	return new Promise((resolve) => {
 		const id = crypto.randomUUID();
 		const cancel = () => finish({ error: "unconfirmed" });
-		const timer = setTimeout(cancel, 4000);
+		const timer = setTimeout(cancel, REQUEST_TIMEOUT_MS);
 		function finish(r: Reply) {
 			if (p.work?.id !== id) return;
 			clearTimeout(timer);
@@ -93,7 +94,7 @@ function deliver(p: Page, action: Action, signal?: AbortSignal): Promise<Reply> 
 			}
 			resolve(r);
 		}
-		p.work = { id, action, taken: false, deadline: performance.now() + 4000, finish };
+		p.work = { id, action, taken: false, deadline: performance.now() + REQUEST_TIMEOUT_MS, finish };
 		signal?.addEventListener("abort", cancel, { once: true });
 		p.notify(id);
 	});

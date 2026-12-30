@@ -22,7 +22,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { type Catalog, Declaration, Descriptions, debug, Receiver, Sender } from "./contract.ts";
 import { hub } from "./diag-hub.ts";
-import { TTL } from "./diag-ring.ts";
+import { MAX_FEEDS, TTL } from "./diag-ring.ts";
 export function compose(rows: RegistryTable<Declaration>): Catalog {
 	const out: Catalog = [];
 	for (const row of rows) {
@@ -62,7 +62,7 @@ export function eligible(rows: Catalog, list: SourcesListing): Catalog {
 				s.source === `git:${s.running.url.slice(8)}`
 			);
 		})
-		.slice(0, 32);
+		.slice(0, MAX_FEEDS);
 }
 const Continuity = debug.local("continuity", {
 	version: 1,
