@@ -44,3 +44,17 @@ Check `page` and `recovery` on successful replies. `fresh` indicates a new page 
 A ten-minute recording still keeps only the latest three minutes. Each receiver stores its buffer in page memory (up to 512 events total, rolling three minutes). Timed stop permits reading recent events; explicit Off clears them immediately. Leaving the chat, losing authority or reloading clears that receiver. Indefinite never persists through these. Voice is scoped by engine and conversation; shared page-level sources are unavailable when multiple composers make ownership ambiguous. No library or microphone permission is needed for PlugDebug itself.
 
 Contributors declare static, namespaced event codes and optional per-conversation scope. PlugDebug admits pinned, current, unshadowed HTTPS Git sources in the `anulman/pi-roam-<name>` namespace; each adapter must independently verify its expected PlugDebug source and revision. A contributor name alone is not a credential. This is a cooperative interface among trusted plugins, not a sandbox for malicious scripts. Human-author metadata is checked by the worker; compliance with the explicit-request instruction remains model policy. A timeout is unconfirmed: ask for status rather than silently retrying.
+
+## Check a source checkout
+
+Use Node.js 26.15.1 or later. The model tests also require Bun on `PATH`.
+
+```sh
+npm install --ignore-scripts
+npm run check
+npm test
+npm run test:tear
+npm pack --dry-run
+```
+
+The package contains the TypeScript source, plugin manifest, contract, documentation, and license. Pi Roam supplies the runtime. No build step or postinstall script runs.
