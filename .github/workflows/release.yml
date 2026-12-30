@@ -1,0 +1,89 @@
+name: Stage npm release
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha256:
+        description: SHA-256 of the reviewed npm tarball
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: >-
+      github.repository == 'anulman/pi-roam-plugdebug' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+      - name: Pack tracked sources and check the release inventory
+        run: |
+          umask 077
+          mkdir "$RUNNER_TEMP/package"
+          git archive "$GITHUB_SHA" | tar -x -C "$RUNNER_TEMP/package"
+          cd "$RUNNER_TEMP/package"
+          node --input-type=commonjs <<'NODE'
+          const assert = require('node:assert/strict');
+          const pkg = require('./package.json');
+          const plugin = require('./plugin.json');
+          assert.equal(pkg.name, 'pi-roam-plugdebug');
+          assert.equal(plugin.name, 'anulman.debug');
+          assert.equal(plugin.version, pkg.version);
+          assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
+          assert(!pkg.private);
+          NODE
+          npm pack --ignore-scripts
+          mv pi-roam-plugdebug-*.tgz "$RUNNER_TEMP/release.tgz"
+          node -p '["LICENSE", "README.md", "package.json", ...require("./package.json").files].map(f => "package/" + f).join("\n")' | sort > expected
+          tar -tzf "$RUNNER_TEMP/release.tgz" | sort | diff -u expected -
+          sha256sum "$RUNNER_TEMP/release.tgz"
+      - name: Test the checked-out revision
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund --package-lock=false
+          npm run check
+          npm test
+          npm run test:tear
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/release.tgz
+          if-no-files-found: error
+          retention-days: 1
+
+  stage:
+    needs: verify
+    runs-on: ubuntu-24.04
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: ${{ runner.temp }}/input
+      - name: Verify the reviewed bytes and stage for npm approval
+        env:
+          EXPECTED: ${{ inputs.sha256 }}
+        run: |
+          [[ "$EXPECTED" =~ ^[a-f0-9]{64}$ ]]
+          archive="$RUNNER_TEMP/input/release.tgz"
+          [[ "$(sha256sum "$archive")" == "$EXPECTED  $archive" ]]
+          npm stage publish "$archive" --access public --ignore-scripts --registry=https://registry.npmjs.org/
