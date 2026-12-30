@@ -8,10 +8,12 @@ PlugDebug is a Pi Roam plugin, not a command-line tool. It requires Pi Roam 1.12
 
 Choose one source in **Plugins → Add plugin**:
 
-- **npm**: `npm:pi-roam-plugdebug@0.1.0`. Use this for a standalone install or with contributors that explicitly trust this npm version.
-- **Pinned Git**: `https://github.com/anulman/pi-roam-plugdebug@FULL_COMMIT_SHA`. Replace the placeholder with the exact commit your contributors require.
+- **npm**: `npm:pi-roam-plug-debug@0.1.0`. Use this for a standalone install or with contributors that explicitly trust this npm version.
+- **Pinned Git**: `https://github.com/anulman/pi-roam-plug-debug@FULL_COMMIT_SHA`. Replace the placeholder with the exact commit your contributors require.
 
-Both sources provide `anulman.debug`. Do not install both. The Audio, Voice, and Music releases that pin a Git commit cannot send events to the npm package. Keep the matched Git installation for those releases. A new PlugDebug Git commit also needs matching contributor pins.
+Both sources provide `anulman.debug`. Do not install both. Contributors that verify a Git source require the exact repository URL and commit. Neither npm nor a different Git URL at the same commit meets that requirement.
+
+**Existing Audio, Voice, and Music installations:** If your versions pin the pre-rename source `https://github.com/anulman/pi-roam-plugdebug@49a9924f6a4e414c17d8ce65f199993329347e64`, keep that installation unchanged until you upgrade those contributors.
 
 Reload your chat after a plugin upgrade. Ask which plugins support debugging before you start. An empty list means no contributors are registered. `unavailable` means the page cannot use that contributor. A global timer can run without any feeds. Check the source pins and reload the page before requesting a new recording.
 
