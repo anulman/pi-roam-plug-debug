@@ -77,10 +77,11 @@ export default defineFacet((host, self) => {
 		const owner = JSON.stringify([person, session, conversation, tab]);
 		useLayoutEffect(() => {
 			if (paused.current?.owner !== owner) {
+				if (paused.current) capture.clear();
 				paused.current = undefined;
 				recovery.current = "fresh";
 			}
-		}, [owner]);
+		}, [owner, capture]);
 		const params =
 			person && session && conversation !== undefined && connected ? { session, conversation, tab } : undefined;
 		const hold = useHeld(Receiver, params, ["catalog", "pending", "permit", "label", "previous"]);
@@ -90,9 +91,10 @@ export default defineFacet((host, self) => {
 		useLayoutEffect(() => {
 			if (hold.kind === "unavailable" || hold.kind === "failed") {
 				paused.current = undefined;
+				capture.clear();
 				recovery.current = "reset";
 			}
-		}, [hold.kind]);
+		}, [hold.kind, capture]);
 		const generation = useRef(0);
 		const alive = useRef(false);
 		const catalog = useRef<Catalog>([]);
@@ -123,6 +125,7 @@ export default defineFacet((host, self) => {
 					current?.remove();
 					records.delete(source);
 					const remove = capture.register({
+						identity: JSON.stringify([source, signature]),
 						name,
 						codes,
 						bind(sink, signal) {
@@ -153,13 +156,16 @@ export default defineFacet((host, self) => {
 						records.delete(source);
 					}
 			}
-			function stop() {
-				paused.current = undefined;
+			function detach() {
 				alive.current = false;
 				generation.current++;
-				capture.clear();
+				if (!paused.current?.resume) capture.clear();
 				for (const row of records.values()) row.remove();
 				records.clear();
+			}
+			function stop() {
+				paused.current = undefined;
+				detach();
 			}
 			alive.current = !!data?.permit && !!active && connectedNow();
 			update.current = sync;
@@ -169,6 +175,7 @@ export default defineFacet((host, self) => {
 				const prior = paused.current;
 				paused.current = undefined;
 				recovery.current = prior.token === data.previous && prior.resume?.() ? "resumed" : "reset";
+				if (recovery.current === "reset") capture.clear();
 			}
 			window.addEventListener("pagehide", stop);
 			return () => {
@@ -177,15 +184,15 @@ export default defineFacet((host, self) => {
 					alive.current && data?.permit && !connectedNow()
 						? { owner, token: data.permit, resume: changing.current ? undefined : capture.pause() }
 						: undefined;
-				const pending = paused.current;
-				stop();
-				paused.current = lost ?? pending;
+				paused.current = lost ?? paused.current;
+				detach();
 				changing.current = "";
 				pages.delete(guard);
 				update.current = () => {};
 				refresh();
 			};
 		}, [active, data?.permit, data?.previous, owner, person, page, session, conversation, capture]);
+		useLayoutEffect(() => () => capture.clear(), [capture]);
 		const pending = data?.pending;
 		const last = useRef("");
 		useLayoutEffect(() => {

@@ -41,7 +41,17 @@ const report = {
 		obj({ name, mode: oneOf("off", "timed", "indefinite", "unavailable", "excluded"), remainingMs: duration }),
 		{ max: 32 },
 	),
-	events: opt(arr(obj({ seq: ms, ms: int({ min: 0, max: 180000 }), code }), { max: MAX_READ })),
+	events: opt(
+		arr(
+			obj({
+				seq: ms,
+				ms: int({ min: 0, max: 180000 }),
+				gaps: opt(int({ min: 1, max: Number.MAX_SAFE_INTEGER })),
+				code,
+			}),
+			{ max: MAX_READ },
+		),
+	),
 	retained: opt(int({ min: 0, max: MAX_EVENTS })),
 	recovery: opt(oneOf("fresh", "resumed", "reset")),
 };

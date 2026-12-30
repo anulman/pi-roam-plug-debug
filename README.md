@@ -26,9 +26,9 @@ An untargeted stop is the one exception. It asks every connected page here to er
 
 ## After a connection drop
 
-A drop stops recording and erases all local events. If the same composer reconnects in under three minutes, confirmed timed diagnostics can continue for the rest of the original window. The page keeps only the deadlines and scope in memory. A server-side guard must still match the person, session, conversation and page. It watches for authority changes even while disconnected. An indefinite recording never resumes.
+A drop stops recording. Recent timed events stay sealed in page memory: no reads or collection during the gap. If the same composer reconnects in under three minutes, confirmed timed diagnostics can continue for the rest of the original window. Only events from timed sources that successfully rebind with the same declaration can return. Their original ages, sequence numbers and three-minute retention limit still apply. A server-side guard must still match the person, session, conversation and page. It watches for authority changes even while disconnected. Unverified history is discarded. An indefinite recording never resumes.
 
-Check `page` and `recovery` on successful replies. `fresh` indicates a new page or explicit start. `resumed` means a timed window continued with a new target and empty buffer. `reset` means the previous window did not continue. Ask to turn debug mode on again if needed. Never reuse an old target.
+Check `page` and `recovery` on successful replies. `fresh` indicates a new page or explicit start. `resumed` means a timed window continued with a new target. On read, an event’s `gaps` counts the connection drops since it was recorded (omitted for zero). A change in this count marks a break in coverage, not evidence of what happened offline. `reset` means the previous window did not continue. Ask to turn debug mode on again if needed. Never reuse an old target.
 
 ## Limits
 

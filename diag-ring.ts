@@ -19,11 +19,12 @@ const system: Clock = {
 };
 export type Feed = {
 	ready?: boolean;
+	identity?: string;
 	name: string;
 	codes: readonly string[];
 	bind: (sink: (code: string) => void, signal: AbortSignal) => boolean;
 };
-export type Event = { seq: number; ms: number; code: string };
+export type Event = { seq: number; ms: number; code: string; gaps?: number };
 type Slot = { feed: Feed; until: number; live: AbortController };
 export function valid({ cmd, plugins, minutes }: Command) {
 	return (
@@ -36,6 +37,8 @@ export function valid({ cmd, plugins, minutes }: Command) {
 }
 export class Capture {
 	#events: Event[] = [];
+	#sealed?: { key: symbol; events: Event[]; until: number };
+	#timed = new WeakSet<Event>();
 	#global: number | undefined;
 	#excluded = new Set<string>();
 	#verified = new Set<string>();
@@ -112,14 +115,17 @@ export class Capture {
 			this.#verified.clear();
 		}
 		for (const [name, slot] of this.#slots) if (this.#now >= slot.until) this.#stop(name, false);
-		while (this.#events[0] && this.#events[0].ms + TTL <= this.#now) this.#events.shift();
+		if (this.#sealed && this.#sealed.until <= this.#now) this.#sealed = undefined;
+		const events = this.#sealed?.events ?? this.#events;
+		while (events[0] && events[0].ms + TTL <= this.#now) events.shift();
 	}
 	#schedule() {
 		const generation = ++this.#generation;
 		this.#timer?.();
 		this.#timer = undefined;
-		const first = this.#events[0];
+		const first = (this.#sealed?.events ?? this.#events)[0];
 		const due = Math.min(
+			this.#sealed?.until ?? Infinity,
 			this.#global ?? Infinity,
 			...Array.from(this.#slots.values(), (s) => s.until),
 			first ? first.ms + TTL : Infinity,
@@ -142,7 +148,9 @@ export class Capture {
 			!code.startsWith(`${slot.feed.name}.`)
 		)
 			return;
-		this.#events.push({ seq: ++this.#seq, ms: Math.floor(this.#now), code });
+		const event = { seq: ++this.#seq, ms: Math.floor(this.#now), code };
+		if (Number.isFinite(slot.until)) this.#timed.add(event);
+		this.#events.push(event);
 		if (this.#events.length > MAX_EVENTS) this.#events.shift();
 		if (this.#events.length === 1) this.#schedule();
 	}
@@ -154,25 +162,37 @@ export class Capture {
 		);
 		const excluded = new Set(this.#excluded),
 			verified = new Set(this.#verified);
-		const wall = this.#wall,
-			mono = this.#mono,
-			last = this.#last,
-			elapsed = this.#now,
-			paused = this.#clock.mono();
-		this.clear();
-		if (global === undefined && !scoped.length) return;
-		let spent = false;
+		if (global === undefined && !scoped.length) {
+			this.clear();
+			return;
+		}
+		const identities = new Map(Array.from(this.#slots, ([name, slot]) => [name, slot.feed.identity]));
+		const key = Symbol();
+		this.#sealed = {
+			key,
+			events: this.#events.filter(
+				(e) => this.#timed.has(e) && Number.isFinite(this.#slots.get(e.code.split(".")[0]!)?.until),
+			),
+			until: Math.min(this.#now + TTL, Math.max(global ?? 0, ...scoped.map((s) => s.until))),
+		};
+		const paused = this.#clock.mono(),
+			last = this.#last;
+		this.#global = undefined;
+		this.#excluded.clear();
+		this.#verified.clear();
+		for (const name of this.#slots.keys()) this.#stop(name, false);
+		this.#events = [];
+		this.#schedule();
 		return () => {
-			if (spent) return false;
-			spent = true;
-			const current = this.#clock.mono(),
-				now = this.#clock.wall();
-			if (current < paused || now < last || Math.max(current - paused, now - last) >= TTL) return false;
-			this.#wall = wall;
-			this.#mono = mono;
-			this.#last = last;
-			this.#now = elapsed;
 			this.#tick();
+			if (this.#sealed?.key !== key) return false;
+			const sealed = this.#sealed;
+			this.#sealed = undefined;
+			const current = this.#clock.mono();
+			if (current < paused || Math.max(current - paused, this.#last - last) >= TTL) {
+				this.clear();
+				return false;
+			}
 			if (global !== undefined && global > this.#now) {
 				this.#global = global;
 				this.#excluded = excluded;
@@ -190,8 +210,18 @@ export class Capture {
 				const feed = this.#feeds.get(name);
 				if (feed && feed.ready !== false && until > this.#now) this.#start(feed, until);
 			}
+			if (this.#global === undefined && !this.#slots.size) {
+				this.clear();
+				return false;
+			}
+			this.#events = sealed.events.filter((e) => {
+				const name = e.code.split(".")[0]!;
+				const feed = this.#slots.get(name)?.feed;
+				return feed && feed.identity === identities.get(name) && feed.codes.includes(e.code);
+			});
+			for (const event of this.#events) event.gaps = (event.gaps ?? 0) + 1;
 			this.#schedule();
-			return this.#global !== undefined || this.#slots.size > 0;
+			return true;
 		};
 	}
 	clear() {
@@ -202,6 +232,7 @@ export class Capture {
 		this.#excluded.clear();
 		this.#verified.clear();
 		for (const name of this.#slots.keys()) this.#stop(name, false);
+		this.#sealed = undefined;
 		this.#events = [];
 		this.#seq = 0;
 		this.#now = 0;
@@ -211,6 +242,7 @@ export class Capture {
 	command(command: Command) {
 		if (!valid(command)) return { error: "invalid" as const };
 		this.#tick();
+		if (this.#sealed && (command.cmd === "off" || command.cmd === "on")) this.clear();
 		const names = command.plugins ?? [...this.#feeds.keys()].sort();
 		if (command.cmd === "off" && !command.plugins) this.clear();
 		const minutes = command.minutes ?? 3;

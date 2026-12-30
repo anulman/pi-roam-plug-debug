@@ -58,11 +58,13 @@ function checked(catalog: Catalog, action: Action, reply: Reply): boolean {
 	)
 		return false;
 	let prev = 0,
-		age = 180000;
+		age = 180000,
+		gaps = Infinity;
 	for (const e of reply.events ?? []) {
-		if (!codes.has(e.code) || e.seq <= prev || e.ms > age) return false;
+		if (!codes.has(e.code) || e.seq <= prev || e.ms > age || (e.gaps ?? 0) > gaps) return false;
 		prev = e.seq;
 		age = e.ms;
+		gaps = e.gaps ?? 0;
 	}
 	return true;
 }
