@@ -14,8 +14,18 @@ Ask in your own chat, by voice or text:
 - “Enable Voice and Audio debugging for five minutes” — scope and duration can differ per source. Integer minutes or “indefinite” are supported.
 - “Which plugins support debugging?” or “Is debug mode on?” — no event contents.
 - “Read the debug events” — returns the latest 96 entries in arrival order. `ms` is age at read time, not elapsed time since the preceding event.
-- “Stop debugging Voice” — on this page, discard its records and exclude it from the current global window. A previously verified source now disconnected is reported as excluded, not remotely stopped. “Turn off debug mode” erases all local buffers.
+- “Stop debugging Voice” — discard its records and exclude it from the current global window on each connected page in this conversation. A previously verified source now disconnected is reported as excluded, not remotely stopped. “Turn off debug mode” erases local buffers on all connected pages in this conversation. Specify a page to stop only that one.
 
-The only buffer is in page memory (up to 512 events total, rolling three minutes). Timed stop permits reading recent events; explicit Off clears them immediately. Leaving the chat, losing authority, a page reload, or conflicting browsers cancel the session. Indefinite never persists through these. Voice is scoped by engine and conversation; shared page-level sources are unavailable when multiple composers make ownership ambiguous. No library or microphone permission is needed for PlugDebug itself.
+## More than one page
+
+With one connected page, commands work without a target. With several, ask “Show debug pages.” Match the temporary label under the composer (for example, **Page 7A2F**) and ask “Turn on debug mode for ten minutes on Page 7A2F.” You can record on another page separately. Opening or closing a second browser does not stop the first one.
+
+Roam identifies the sender, not which browser sent the message. With multiple pages, an untargeted start, status, contributor list or read returns page choices instead of running the command. Nothing runs automatically when you choose. The assistant must use the matching temporary target from this conversation, not guess based on order. A label identifies a receiver, not hardware. Targets expire on disconnect and never redirect to a different page. A reload needs a fresh selection. No browser or device names are collected.
+
+An untargeted stop is the one exception. It asks every connected page here to erase the selected records and reports results separately. If a page cannot acknowledge, its stop is unconfirmed. Disconnected pages are not reachable. A page clears its own capture on loss of connection or authority.
+
+## Limits
+
+Each receiver stores its buffer in page memory (up to 512 events total, rolling three minutes). Timed stop permits reading recent events; explicit Off clears them immediately. Leaving the chat, losing authority or reloading clears that receiver. Indefinite never persists through these. Voice is scoped by engine and conversation; shared page-level sources are unavailable when multiple composers make ownership ambiguous. No library or microphone permission is needed for PlugDebug itself.
 
 Contributors declare static, namespaced event codes and optional per-conversation scope. PlugDebug admits pinned, current, unshadowed HTTPS Git sources in the `anulman/pi-roam-<name>` namespace; adapters verify this exact PlugDebug build. A contributor name alone is not a credential. This is a cooperative interface among trusted plugins, not a sandbox for malicious scripts. Human-author metadata is checked by the worker; compliance with the explicit-request instruction remains model policy. A timeout is unconfirmed: ask for status rather than silently retrying.
