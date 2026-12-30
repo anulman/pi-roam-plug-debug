@@ -77,7 +77,8 @@ export default defineFacet((host) => {
 				eligible(entries, list),
 			);
 			const pending = self.writable(""),
-				permit = self.writable("");
+				permit = self.writable(""),
+				label = self.writable("");
 			let binding: ReturnType<typeof pages.connect> | undefined;
 			function close() {
 				binding?.close();
@@ -100,6 +101,7 @@ export default defineFacet((host) => {
 			});
 			return {
 				catalog,
+				label: self.derive([label], ([x]) => x),
 				pending: self.derive([pending], ([x]) => x),
 				permit: self.derive([permit], ([x]) => x),
 				open: async () => {
@@ -108,6 +110,9 @@ export default defineFacet((host) => {
 						person,
 						allowed,
 						catalog: () => catalog.value,
+						identify: (name) => {
+							if (!disposed) label.set(name);
+						},
 						notify: (id) => {
 							if (!disposed) pending.set(id);
 						},

@@ -1,7 +1,7 @@
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { PageConnection, useAction, useHeld, useHost, useMe, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useLayoutEffect, useRef, useState } from "react";
+import { createElement, useLayoutEffect, useRef, useState } from "react";
 import { type Catalog, debug, Receiver } from "./contract.ts";
 import { Capture } from "./diag-ring.ts";
 
@@ -71,7 +71,7 @@ export default defineFacet((host, self) => {
 		const [capture] = useState(() => new Capture());
 		const params =
 			person && session && conversation !== undefined && connected ? { session, conversation, tab } : undefined;
-		const hold = useHeld(Receiver, params, ["catalog", "pending", "permit"]);
+		const hold = useHeld(Receiver, params, ["catalog", "pending", "permit", "label"]);
 		const active = hold.kind === "ready" ? hold.held.plain : undefined;
 		const data = hold.kind === "ready" ? hold.held.data : undefined;
 		const { overlap } = useAction(active);
@@ -166,6 +166,7 @@ export default defineFacet((host, self) => {
 				if (
 					!alive.current ||
 					generation.current !== rev ||
+					last.current !== pending ||
 					taken.kind !== "done" ||
 					!taken.value ||
 					performance.now() - start >= 4000 ||
@@ -178,7 +179,9 @@ export default defineFacet((host, self) => {
 					capture.clear();
 			});
 		}, [active, pending, overlap, page, capture, data?.permit]);
-		return null;
+		return data?.label && data.permit
+			? createElement("small", { role: "status" }, `PlugDebug · ${data.label}`)
+			: null;
 	}
 	composerPart(self, { slot: "below", part: debug.id("receiver"), component: Debug });
 });

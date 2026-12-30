@@ -25,11 +25,12 @@ import { debugPlugin as debug } from "./plugin.ts";
 const name = str({ pattern: "^[a-z][a-z0-9-]{0,30}$", max: 31 });
 const code = str({ pattern: "^[a-z][a-z0-9-]*(?:[.][a-zA-Z][a-zA-Z0-9-]*)+$", max: 72 });
 const names = arr(name, { min: 1, max: 32 });
-export const Action = obj({
+const command = {
 	cmd: oneOf("on", "status", "read", "list", "off"),
 	plugins: opt(names),
 	minutes: opt(union([lit("indefinite"), int({ min: 1, max: MAX_MINUTES })])),
-});
+};
+export const Action = obj(command);
 export type Action = Static<typeof Action>;
 const id = str({ max: 36, pattern: "^[a-f0-9-]{36}$" });
 const ms = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
@@ -49,6 +50,21 @@ export const Reply = union([
 	obj({ error: oneOf("offline", "unconfirmed", "ambiguous", "busy", "invalid", "unavailable", "forbidden") }),
 ]);
 export type Reply = Static<typeof Reply>;
+const target = str({ max: 36, pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$" });
+export const Request = obj({
+	...command,
+	cmd: oneOf("pages", "on", "status", "read", "list", "off"),
+	target: opt(target),
+});
+export type Request = Static<typeof Request>;
+const page = { label: str({ max: 40 }), target };
+const Dispatch = union([
+	Reply,
+	obj({ error: lit("stale") }),
+	obj({ error: opt(lit("ambiguous")), pages: arr(obj(page)), instruction: str({ max: 200 }) }),
+	obj({ stops: arr(obj({ ...page, reply: Reply })), confirmed: bool() }),
+]);
+export type Dispatch = Static<typeof Dispatch>;
 export const Declaration = obj({ name, codes: arr(code, { min: 1, max: 256 }), scoped: bool() });
 export type Declaration = Static<typeof Declaration>;
 export const Catalog = arr(obj({ source: str({ max: 128 }), declaration: Declaration }), { max: 32 });
@@ -57,11 +73,11 @@ export const Descriptions = debug.registry<Declaration, Catalog>("catalog", { ve
 export const Receiver = debug.remote(
 	"receiver",
 	{
-		version: 1,
+		version: 2,
 		params: { session: SessionId, conversation: ConversationKey, tab: id },
 		hostAddress: () => Server(),
 		admission: obj({}),
-		state: { catalog: Catalog, pending: str({ max: 36 }), permit: str({ max: 36 }) },
+		state: { catalog: Catalog, label: str({ max: 40 }), pending: str({ max: 36 }), permit: str({ max: 36 }) },
 		methods: {
 			open: method(obj({}), bool()),
 			take: method(obj({ id }), union([Action, nul()])),
@@ -72,10 +88,10 @@ export const Receiver = debug.remote(
 	{ linger: false },
 );
 export const Sender = debug.remote("sender", {
-	version: 1,
+	version: 2,
 	params: { conversation: ConversationKey },
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
 	state: {},
-	methods: { send: method(obj({ author: PersonId, action: Action }), Reply) },
+	methods: { send: method(obj({ author: PersonId, action: Request }), Dispatch) },
 });
