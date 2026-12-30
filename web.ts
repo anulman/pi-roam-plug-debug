@@ -69,12 +69,30 @@ export default defineFacet((host, self) => {
 			return () => window.removeEventListener("pageshow", shown);
 		}, []);
 		const [capture] = useState(() => new Capture());
+		const recovery = useRef<"fresh" | "resumed" | "reset">("fresh");
+		const paused = useRef<{ owner: string; token: string; resume: ReturnType<Capture["pause"]> } | undefined>(
+			undefined,
+		);
+		const changing = useRef("");
+		const owner = JSON.stringify([person, session, conversation, tab]);
+		useLayoutEffect(() => {
+			if (paused.current?.owner !== owner) {
+				paused.current = undefined;
+				recovery.current = "fresh";
+			}
+		}, [owner]);
 		const params =
 			person && session && conversation !== undefined && connected ? { session, conversation, tab } : undefined;
-		const hold = useHeld(Receiver, params, ["catalog", "pending", "permit", "label"]);
+		const hold = useHeld(Receiver, params, ["catalog", "pending", "permit", "label", "previous"]);
 		const active = hold.kind === "ready" ? hold.held.plain : undefined;
 		const data = hold.kind === "ready" ? hold.held.data : undefined;
 		const { overlap } = useAction(active);
+		useLayoutEffect(() => {
+			if (hold.kind === "unavailable" || hold.kind === "failed") {
+				paused.current = undefined;
+				recovery.current = "reset";
+			}
+		}, [hold.kind]);
 		const generation = useRef(0);
 		const alive = useRef(false);
 		const catalog = useRef<Catalog>([]);
@@ -83,6 +101,10 @@ export default defineFacet((host, self) => {
 			if (!active || !person) return;
 			void overlap((ctx) => active.open({}, ctx));
 		}, [active, person, overlap]);
+		useLayoutEffect(() => {
+			catalog.current = data?.catalog ?? [];
+			update.current();
+		}, [data?.catalog]);
 		useLayoutEffect(() => {
 			if (!session || conversation === undefined || !person) return;
 			const guard = Object.freeze({});
@@ -132,6 +154,7 @@ export default defineFacet((host, self) => {
 					}
 			}
 			function stop() {
+				paused.current = undefined;
 				alive.current = false;
 				generation.current++;
 				capture.clear();
@@ -142,19 +165,27 @@ export default defineFacet((host, self) => {
 			update.current = sync;
 			pages.set(guard, sync);
 			refresh();
+			if (alive.current && paused.current && data?.permit) {
+				const prior = paused.current;
+				paused.current = undefined;
+				recovery.current = prior.token === data.previous && prior.resume?.() ? "resumed" : "reset";
+			}
 			window.addEventListener("pagehide", stop);
 			return () => {
 				window.removeEventListener("pagehide", stop);
+				const lost =
+					alive.current && data?.permit && !connectedNow()
+						? { owner, token: data.permit, resume: changing.current ? undefined : capture.pause() }
+						: undefined;
+				const pending = paused.current;
 				stop();
+				paused.current = lost ?? pending;
+				changing.current = "";
 				pages.delete(guard);
 				update.current = () => {};
 				refresh();
 			};
-		}, [active, data?.permit, person, page, session, conversation, capture]);
-		useLayoutEffect(() => {
-			catalog.current = data?.catalog ?? [];
-			update.current();
-		}, [data?.catalog]);
+		}, [active, data?.permit, data?.previous, owner, person, page, session, conversation, capture]);
 		const pending = data?.pending;
 		const last = useRef("");
 		useLayoutEffect(() => {
@@ -173,10 +204,16 @@ export default defineFacet((host, self) => {
 					page.usableRegistry(PageConnection)?.value !== "connected"
 				)
 					return;
-				const reply = capture.command(taken.value);
+				const mutation = taken.value.cmd === "on" || taken.value.cmd === "off";
+				if (mutation) changing.current = pending;
+				const result = capture.command(taken.value);
+				if (taken.value.cmd === "on") recovery.current = "fresh";
+				const reply = "error" in result ? result : { ...result, recovery: recovery.current };
 				const ack = await overlap((ctx) => active.ack({ id: pending, reply }, ctx));
-				if (taken.value.cmd === "on" && generation.current === rev && (ack.kind !== "done" || ack.value !== true))
-					capture.clear();
+				if (mutation && generation.current === rev && changing.current === pending) {
+					changing.current = "";
+					if (ack.kind !== "done" || ack.value !== true) capture.clear();
+				}
 			});
 		}, [active, pending, overlap, page, capture, data?.permit]);
 		return data?.label && data.permit

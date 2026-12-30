@@ -22,7 +22,13 @@ With one connected page, commands work without a target. With several, ask “Sh
 
 Roam identifies the sender, not which browser sent the message. With multiple pages, an untargeted start, status, contributor list or read returns page choices instead of running the command. Nothing runs automatically when you choose. The assistant must use the matching temporary target from this conversation, not guess based on order. A label identifies a receiver, not hardware. Targets expire on disconnect and never redirect to a different page. A reload needs a fresh selection. No browser or device names are collected.
 
-An untargeted stop is the one exception. It asks every connected page here to erase the selected records and reports results separately. If a page cannot acknowledge, its stop is unconfirmed. Disconnected pages are not reachable. A page clears its own capture on loss of connection or authority.
+An untargeted stop is the one exception. It asks every connected page here to erase the selected records and reports results separately. If a page cannot acknowledge, its stop is unconfirmed. Disconnected pages are not reachable. An untargeted stop also cancels recovery on disconnected pages, even if no page can acknowledge it. A scoped stop while a page is disconnected cancels that page’s entire recovery rather than risk resuming an excluded source.
+
+## After a connection drop
+
+A drop stops recording and erases all local events. If the same composer reconnects in under three minutes, confirmed timed diagnostics can continue for the rest of the original window. The page keeps only the deadlines and scope in memory. A server-side guard must still match the person, session, conversation and page. It watches for authority changes even while disconnected. An indefinite recording never resumes.
+
+Check `page` and `recovery` on successful replies. `fresh` indicates a new page or explicit start. `resumed` means a timed window continued with a new target and empty buffer. `reset` means the previous window did not continue. Ask to turn debug mode on again if needed. Never reuse an old target.
 
 ## Limits
 

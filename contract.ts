@@ -35,7 +35,7 @@ export type Action = Static<typeof Action>;
 const id = str({ max: 36, pattern: "^[a-f0-9-]{36}$" });
 const ms = int({ min: 0, max: Number.MAX_SAFE_INTEGER });
 const duration = union([ms, nul()]);
-export const Report = obj({
+const report = {
 	global: obj({ mode: oneOf("off", "timed", "indefinite"), remainingMs: duration, excluded: arr(name, { max: 32 }) }),
 	plugins: arr(
 		obj({ name, mode: oneOf("off", "timed", "indefinite", "unavailable", "excluded"), remainingMs: duration }),
@@ -43,7 +43,9 @@ export const Report = obj({
 	),
 	events: opt(arr(obj({ seq: ms, ms: int({ min: 0, max: 180000 }), code }), { max: MAX_READ })),
 	retained: opt(int({ min: 0, max: MAX_EVENTS })),
-});
+	recovery: opt(oneOf("fresh", "resumed", "reset")),
+};
+export const Report = obj(report);
 export type Report = Static<typeof Report>;
 export const Reply = union([
 	Report,
@@ -59,6 +61,7 @@ export const Request = obj({
 export type Request = Static<typeof Request>;
 const page = { label: str({ max: 40 }), target };
 const Dispatch = union([
+	obj({ ...report, page: obj(page) }),
 	Reply,
 	obj({ error: lit("stale") }),
 	obj({ error: opt(lit("ambiguous")), pages: arr(obj(page)), instruction: str({ max: 200 }) }),
@@ -73,11 +76,17 @@ export const Descriptions = debug.registry<Declaration, Catalog>("catalog", { ve
 export const Receiver = debug.remote(
 	"receiver",
 	{
-		version: 2,
+		version: 3,
 		params: { session: SessionId, conversation: ConversationKey, tab: id },
 		hostAddress: () => Server(),
 		admission: obj({}),
-		state: { catalog: Catalog, label: str({ max: 40 }), pending: str({ max: 36 }), permit: str({ max: 36 }) },
+		state: {
+			catalog: Catalog,
+			label: str({ max: 40 }),
+			pending: str({ max: 36 }),
+			permit: str({ max: 36 }),
+			previous: str({ max: 36 }),
+		},
 		methods: {
 			open: method(obj({}), bool()),
 			take: method(obj({ id }), union([Action, nul()])),
@@ -88,7 +97,7 @@ export const Receiver = debug.remote(
 	{ linger: false },
 );
 export const Sender = debug.remote("sender", {
-	version: 2,
+	version: 3,
 	params: { conversation: ConversationKey },
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),

@@ -1,13 +1,18 @@
 import {
 	allow,
+	CallerKey,
 	checkValue,
 	constant,
 	defineFacet,
 	deny,
 	forbidden,
+	PersonId,
 	PI_WORKSPACE,
 	type RegistryTable,
+	SessionId,
+	str,
 } from "@earendil-works/pi-roam/v1";
+import { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import {
 	callerKey,
 	RolePersons,
@@ -15,8 +20,9 @@ import {
 	SessionAccess,
 	type SourcesListing,
 } from "@earendil-works/pi-roam/v1/server";
-import { type Catalog, Declaration, Descriptions, Receiver, Sender } from "./contract.ts";
+import { type Catalog, Declaration, Descriptions, debug, Receiver, Sender } from "./contract.ts";
 import { hub } from "./diag-hub.ts";
+import { TTL } from "./diag-ring.ts";
 export function compose(rows: RegistryTable<Declaration>): Catalog {
 	const out: Catalog = [];
 	for (const row of rows) {
@@ -58,15 +64,41 @@ export function eligible(rows: Catalog, list: SourcesListing): Catalog {
 		})
 		.slice(0, 32);
 }
+const Continuity = debug.local("continuity", {
+	version: 1,
+	params: {
+		session: SessionId,
+		conversation: ConversationKey,
+		tab: str({ max: 36 }),
+		caller: CallerKey,
+		person: PersonId,
+	},
+	members: { guard: str() },
+});
 const destination = (session: string, conversation: string) => JSON.stringify([session, conversation]);
 export default defineFacet((host) => {
 	host.serve(Descriptions, { compose });
 	const pages = hub();
 	host.serve(
+		Continuity,
+		({ session, caller }, self) => {
+			const people = self.get(RolePersons, { workspace: PI_WORKSPACE }).persons;
+			const access = self.get(SessionAccess, { session, callerKey: caller }).answer;
+			const guard = crypto.randomUUID();
+			const revoke = () => pages.forget(guard);
+			self.on(people, revoke);
+			self.on(access, revoke);
+			self.open(async () => {}, revoke);
+			return { guard: self.derive([], () => guard) };
+		},
+		{ linger: TTL },
+	);
+	host.serve(
 		Receiver,
-		({ session, conversation }, who, _admission, self) => {
+		({ session, conversation, tab }, who, _admission, self) => {
 			if (who.kind !== "person") throw forbidden("Person required");
 			const person = who.person;
+			const continuity = self.get(Continuity, { session, conversation, tab, person, caller: callerKey(who) });
 			const people = self.get(RolePersons, { workspace: PI_WORKSPACE }).persons;
 			const access = self.get(SessionAccess, { session, callerKey: callerKey(who) }).answer;
 			const allowed = () =>
@@ -78,6 +110,7 @@ export default defineFacet((host) => {
 			);
 			const pending = self.writable(""),
 				permit = self.writable(""),
+				previous = self.writable(""),
 				label = self.writable("");
 			let binding: ReturnType<typeof pages.connect> | undefined;
 			function close() {
@@ -103,11 +136,16 @@ export default defineFacet((host) => {
 				catalog,
 				label: self.derive([label], ([x]) => x),
 				pending: self.derive([pending], ([x]) => x),
+				previous: self.derive([previous], ([x]) => x),
 				permit: self.derive([permit], ([x]) => x),
 				open: async () => {
 					if (!allowed()) return false;
 					binding ??= pages.connect(destination(session, conversation), {
 						person,
+						guard: continuity.guard.value,
+						previous: (token) => {
+							if (!disposed) previous.set(token);
+						},
 						allowed,
 						catalog: () => catalog.value,
 						identify: (name) => {

@@ -146,6 +146,54 @@ export class Capture {
 		if (this.#events.length > MAX_EVENTS) this.#events.shift();
 		if (this.#events.length === 1) this.#schedule();
 	}
+	pause() {
+		this.#tick();
+		const global = this.#global === Infinity ? undefined : this.#global;
+		const scoped = Array.from(this.#slots, ([name, slot]) => ({ name, until: slot.until })).filter(
+			({ name, until }) => Number.isFinite(until) && (global === undefined || this.#excluded.has(name)),
+		);
+		const excluded = new Set(this.#excluded),
+			verified = new Set(this.#verified);
+		const wall = this.#wall,
+			mono = this.#mono,
+			last = this.#last,
+			elapsed = this.#now,
+			paused = this.#clock.mono();
+		this.clear();
+		if (global === undefined && !scoped.length) return;
+		let spent = false;
+		return () => {
+			if (spent) return false;
+			spent = true;
+			const current = this.#clock.mono(),
+				now = this.#clock.wall();
+			if (current < paused || now < last || Math.max(current - paused, now - last) >= TTL) return false;
+			this.#wall = wall;
+			this.#mono = mono;
+			this.#last = last;
+			this.#now = elapsed;
+			this.#tick();
+			if (global !== undefined && global > this.#now) {
+				this.#global = global;
+				this.#excluded = excluded;
+				this.#verified = verified;
+				for (const feed of this.#feeds.values()) {
+					if (verified.size >= 32 && !verified.has(feed.name)) {
+						this.clear();
+						return false;
+					}
+					verified.add(feed.name);
+					if (!excluded.has(feed.name) && feed.ready !== false) this.#start(feed, global);
+				}
+			}
+			for (const { name, until } of scoped) {
+				const feed = this.#feeds.get(name);
+				if (feed && feed.ready !== false && until > this.#now) this.#start(feed, until);
+			}
+			this.#schedule();
+			return this.#global !== undefined || this.#slots.size > 0;
+		};
+	}
 	clear() {
 		++this.#generation;
 		this.#timer?.();

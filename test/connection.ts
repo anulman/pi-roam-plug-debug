@@ -5,8 +5,8 @@ import { Capture } from "../diag-ring.ts";
 export function fixture() {
 	const route = hub();
 	let now = 0;
-	function connect(code: string, person = "owner", key = "conversation") {
-		const state = { permit: "", label: "", pending: "", allowed: true, manual: false, deliveries: 0 };
+	function connect(code: string, person = "owner", key = "conversation", guard: string = crypto.randomUUID()) {
+		const state = { previous: "", permit: "", label: "", pending: "", allowed: true, manual: false, deliveries: 0 };
 		const capture = new Capture({ wall: () => now, mono: () => now, later: () => () => {} });
 		let emit = () => {};
 		capture.register({
@@ -21,6 +21,10 @@ export function fixture() {
 		});
 		const binding = route.connect(key, {
 			person,
+			guard,
+			previous(token) {
+				state.previous = token;
+			},
 			allowed: () => state.allowed,
 			catalog: () => [{ source: "audio", declaration: { name: "audio", scoped: false, codes: [code] } }],
 			permit(id) {
@@ -46,6 +50,7 @@ export function fixture() {
 	}
 	return {
 		connect,
+		forget: route.forget,
 		advance: (ms: number) => {
 			now += ms;
 		},

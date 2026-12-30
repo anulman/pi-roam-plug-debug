@@ -9,6 +9,8 @@ type Peer = {
 	notify: (id: string) => void;
 	permit: (id: string) => void;
 	identify: (label: string) => void;
+	guard: string;
+	previous: (token: string) => void;
 };
 function checked(catalog: Catalog, action: Action, reply: Reply): boolean {
 	if ("error" in reply) return true;
@@ -64,7 +66,7 @@ function checked(catalog: Catalog, action: Action, reply: Reply): boolean {
 	}
 	return true;
 }
-type Page = Peer & { target: string; label: string; work?: Work };
+type Page = Peer & { token: string; target: string; label: string; work?: Work };
 function deliver(p: Page, action: Action, signal?: AbortSignal): Promise<Reply> {
 	if (signal?.aborted) return Promise.resolve({ error: "unconfirmed" });
 	if (p.work) {
@@ -83,8 +85,10 @@ function deliver(p: Page, action: Action, signal?: AbortSignal): Promise<Reply> 
 			const taken = p.work.taken;
 			delete p.work;
 			p.notify("");
-			if ("error" in r && ((taken && action.cmd === "on") || (action.cmd === "off" && !action.plugins)))
-				p.permit(crypto.randomUUID());
+			if ("error" in r && ((taken && action.cmd === "on") || (action.cmd === "off" && !action.plugins))) {
+				p.token = crypto.randomUUID();
+				p.permit(p.token);
+			}
 			resolve(r);
 		}
 		p.work = { id, action, taken: false, deadline: performance.now() + 4000, finish };
@@ -94,7 +98,11 @@ function deliver(p: Page, action: Action, signal?: AbortSignal): Promise<Reply> 
 }
 export function hub() {
 	const live = new Map<string, Map<string, Page>>();
+	const leases = new Map<string, { key: string; person: string; token: string; target: string }>();
 	return {
+		forget(guard: string) {
+			leases.delete(guard);
+		},
 		connect(key: string, peer: Peer) {
 			const group = live.get(key) ?? new Map<string, Page>();
 			live.set(key, group);
@@ -103,9 +111,18 @@ export function hub() {
 			const used = new Set(Array.from(group.values(), (p) => p.label));
 			let label = `Page ${target.slice(0, 4).toUpperCase()}`;
 			for (let i = 4; used.has(label); i++) label += target.charAt(i).toUpperCase();
-			const p: Page = { ...peer, target, label };
+			const p: Page = { ...peer, target, label, token: crypto.randomUUID() };
 			group.set(target, p);
-			p.permit(crypto.randomUUID());
+			function grant() {
+				leases.set(p.guard, { key, person: p.person, token: p.token, target });
+			}
+			const prior = leases.get(p.guard);
+			leases.delete(p.guard);
+			if (prior && prior.person === p.person && prior.key === key && p.allowed()) {
+				p.previous(prior.token);
+				grant();
+			}
+			p.permit(p.token);
 			function current(id: string) {
 				const w = p.work;
 				if (!w || w.id !== id || group.get(target) !== p || !p.allowed() || performance.now() >= w.deadline) return;
@@ -125,6 +142,8 @@ export function hub() {
 						w.finish({ error: "invalid" });
 						return false;
 					}
+					if (!("error" in reply) && (w.action.cmd === "on" || (w.action.cmd === "off" && w.action.plugins)))
+						grant();
 					w.finish(reply);
 					return true;
 				},
@@ -146,6 +165,12 @@ export function hub() {
 			)
 				return { error: "invalid" };
 			if (signal?.aborted) return { error: "unconfirmed" };
+			if (cmd === "off") {
+				for (const [guard, lease] of leases) {
+					if (lease.person === person && lease.key === key && (!target || lease.target === target))
+						leases.delete(guard);
+				}
+			}
 			const group = live.get(key);
 			if (!group?.size) return { error: target ? "stale" : "offline" };
 			const peers = Array.from(group.values()).filter((p) => p.person === person && p.allowed());
@@ -173,7 +198,9 @@ export function hub() {
 			}
 			const page = target ? peers.find((p) => p.target === target) : peers[0];
 			if (!page) return { error: "stale" };
-			return deliver(page, action, signal);
+			if (cmd === "on" && !page.work) leases.delete(page.guard);
+			const reply = await deliver(page, action, signal);
+			return "error" in reply ? reply : { ...reply, page: { label: page.label, target: page.target } };
 		},
 	};
 }
