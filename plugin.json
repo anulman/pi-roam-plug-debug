@@ -2,6 +2,6 @@
 	"name": "anulman.debug",
 	"title": "Pi Roam PlugDebug",
 	"description": "Opt-in rolling diagnostics for the active personal conversation.",
-	"version": "0.0.1",
+	"version": "0.1.0",
 	"requires": ["pi.harness", "pi.sessions", "pi.transcript"]
 }

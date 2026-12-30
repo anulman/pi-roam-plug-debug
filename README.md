@@ -4,7 +4,16 @@ Collect a short timeline of events from compatible plugins in your personal Pi R
 
 ## Install
 
-In Pi Roam 1.12, open **Plugins → Add plugin** and enter `https://github.com/anulman/pi-roam-plugdebug@FULL_COMMIT_SHA`. Replace the placeholder with the exact PlugDebug commit listed by the plugins you want to inspect. Use their pinned HTTPS GitHub sources too. Branches, tags and local folders do not satisfy the source checks. Installing a plugin grants it access to your Pi. Wait until calls are idle because plugin changes can disconnect open pages.
+PlugDebug is a Pi Roam plugin, not a command-line tool. It requires Pi Roam 1.12 or a compatible 1.x release. Installation grants access to your Pi. Wait until calls are idle because plugin changes can disconnect open pages.
+
+Choose one source in **Plugins → Add plugin**:
+
+- **npm**: `npm:pi-roam-plugdebug@0.1.0`. Use this for a standalone install or with contributors that explicitly trust this npm version.
+- **Pinned Git**: `https://github.com/anulman/pi-roam-plugdebug@FULL_COMMIT_SHA`. Replace the placeholder with the exact commit your contributors require.
+
+Both sources provide `anulman.debug`. Do not install both. The Audio, Voice, and Music releases that pin a Git commit cannot send events to the npm package. Keep the matched Git installation for those releases. A new PlugDebug Git commit also needs matching contributor pins.
+
+Reload your chat after a plugin upgrade. Ask which plugins support debugging before you start. An empty list means no contributors are registered. `unavailable` means the page cannot use that contributor. A global timer can run without any feeds. Check the source pins and reload the page before requesting a new recording.
 
 ## Use
 
@@ -32,6 +41,6 @@ Check `page` and `recovery` on successful replies. `fresh` indicates a new page 
 
 ## Limits
 
-Each receiver stores its buffer in page memory (up to 512 events total, rolling three minutes). Timed stop permits reading recent events; explicit Off clears them immediately. Leaving the chat, losing authority or reloading clears that receiver. Indefinite never persists through these. Voice is scoped by engine and conversation; shared page-level sources are unavailable when multiple composers make ownership ambiguous. No library or microphone permission is needed for PlugDebug itself.
+A ten-minute recording still keeps only the latest three minutes. Each receiver stores its buffer in page memory (up to 512 events total, rolling three minutes). Timed stop permits reading recent events; explicit Off clears them immediately. Leaving the chat, losing authority or reloading clears that receiver. Indefinite never persists through these. Voice is scoped by engine and conversation; shared page-level sources are unavailable when multiple composers make ownership ambiguous. No library or microphone permission is needed for PlugDebug itself.
 
-Contributors declare static, namespaced event codes and optional per-conversation scope. PlugDebug admits pinned, current, unshadowed HTTPS Git sources in the `anulman/pi-roam-<name>` namespace; adapters verify this exact PlugDebug build. A contributor name alone is not a credential. This is a cooperative interface among trusted plugins, not a sandbox for malicious scripts. Human-author metadata is checked by the worker; compliance with the explicit-request instruction remains model policy. A timeout is unconfirmed: ask for status rather than silently retrying.
+Contributors declare static, namespaced event codes and optional per-conversation scope. PlugDebug admits pinned, current, unshadowed HTTPS Git sources in the `anulman/pi-roam-<name>` namespace; each adapter must independently verify its expected PlugDebug source and revision. A contributor name alone is not a credential. This is a cooperative interface among trusted plugins, not a sandbox for malicious scripts. Human-author metadata is checked by the worker; compliance with the explicit-request instruction remains model policy. A timeout is unconfirmed: ask for status rather than silently retrying.
