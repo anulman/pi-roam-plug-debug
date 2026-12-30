@@ -37,10 +37,10 @@ export default defineFacet((host, self) => {
 	});
 	contribute(host, debug.id("ports"), (life) => {
 		const table = life.registry(Markers);
-		for (const [source, marker] of markers.get(table.value) ?? []) {
+		for (const [source] of markers.get(table.value) ?? []) {
 			life.contribute(inbox(source), {
 				publish(key, bind) {
-					if (markers.get(table.value)?.get(source) !== marker || key !== marker || feeds.has(source)) return;
+					if (!key || markers.get(table.value)?.get(source) !== key || feeds.has(source)) return;
 					const invoke: Bind = (sink, signal, scope) => bind(sink, signal, scope);
 					feeds.set(source, invoke);
 					refresh();
